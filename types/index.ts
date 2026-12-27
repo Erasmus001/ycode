@@ -819,6 +819,7 @@ export interface PageSettings {
     head: string;
     body: string;
   };
+  structured_data?: import('@/lib/structured-data').StructuredDataInput;
 }
 
 export interface PageLayers {

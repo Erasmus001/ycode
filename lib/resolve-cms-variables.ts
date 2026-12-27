@@ -55,6 +55,33 @@ export interface ResolveCustomCodeOptions {
   primaryDomainUrl?: string | null;
   /** Global variables for `{{Globals.Name}}`; loaded on demand when omitted. */
   globals?: GlobalVariable[];
+  /** Escape substituted values within application/ld+json scripts. */
+  escapeJsonLdValues?: boolean;
+}
+
+function jsonLdStringPosition(code: string, index: number): boolean | null {
+  const openingIndex = code.lastIndexOf('<script', index);
+  if (openingIndex < 0) return null;
+  const openingEnd = code.indexOf('>', openingIndex);
+  if (openingEnd < 0 || openingEnd > index) return null;
+  const openingTag = code.slice(openingIndex, openingEnd + 1);
+  if (!/<script\b[^>]*type\s*=\s*(["'])application\/ld\+json\1[^>]*>/i.test(openingTag)) return null;
+  const closingIndex = code.indexOf('</script', openingEnd);
+  if (closingIndex >= 0 && index >= closingIndex) return null;
+
+  let inString = false;
+  let escaped = false;
+  for (let cursor = openingEnd + 1; cursor < index; cursor += 1) {
+    const char = code[cursor];
+    if (escaped) {
+      escaped = false;
+    } else if (char === '\\') {
+      escaped = true;
+    } else if (char === '"') {
+      inString = !inString;
+    }
+  }
+  return inString;
 }
 
 /**
@@ -262,9 +289,14 @@ export async function resolveCustomCodePlaceholders(
     resolvedTokens.set(token, value);
   }
 
-  return code.replace(PLACEHOLDER_REGEX, (match, rawToken) => {
+  return code.replace(PLACEHOLDER_REGEX, (match, rawToken, offset: number) => {
     const value = resolvedTokens.get(rawToken.trim());
-    return value == null ? match : value;
+    if (value == null) return match;
+    if (!options.escapeJsonLdValues) return value;
+    const stringPosition = jsonLdStringPosition(code, offset);
+    if (stringPosition === null) return value;
+    const jsonString = JSON.stringify(value).slice(1, -1).replace(/</g, '\\u003c');
+    return stringPosition ? jsonString : `"${jsonString}"`;
   });
 }
 

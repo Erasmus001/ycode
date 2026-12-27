@@ -3,6 +3,7 @@ import { isAgentSecretSettingKey } from '@/lib/agent/config';
 import { getChangedRedirectPaths } from '@/lib/redirect-utils';
 import { getSettingByKey, setSetting } from '@/lib/repositories/settingsRepository';
 import { clearAllCache, getAllPublishedRoutes, invalidateRedirects, warmRoutes } from '@/lib/services/cacheService';
+import { validateStructuredData } from '@/lib/structured-data';
 import type { Redirect } from '@/types';
 
 const REDIRECTS_SETTING_KEY = 'redirects';
@@ -97,6 +98,12 @@ export async function PUT(
         { error: 'Missing value in request body' },
         { status: 400 }
       );
+    }
+    if (key === 'structured_data' && value !== null) {
+      const validation = validateStructuredData(value);
+      if (!validation.valid) {
+        return NextResponse.json({ error: validation.errors.join('; ') }, { status: 400 });
+      }
     }
 
     const previousRedirects = key === REDIRECTS_SETTING_KEY

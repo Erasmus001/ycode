@@ -3,6 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { isAgentSecretSettingKey } from '@/lib/agent/config';
 import { ARD_JSON_SETTING_KEY, getArdManifestError } from '@/lib/ard-manifest';
 import { getAllSettings, getSettingByKey, setSetting, setSettings } from '@/lib/repositories/settingsRepository';
+import { validateStructuredData } from '@/lib/structured-data';
 
 /** Large generated values left out of the "all settings" listing unless asked for by key. */
 const LARGE_SETTING_KEYS = new Set(['draft_css', 'published_css']);
@@ -13,6 +14,7 @@ const SETTING_KEYS_DOC = `Supported keys (the same ones Settings > General write
 - web_clip_asset_id: asset ID used as the Apple touch / web clip icon
 - global_canonical_url: string, e.g. "https://example.com"
 - custom_code_head / custom_code_body: HTML injected on every page ({{Globals.Name}} inserts a global variable)
+- structured_data: global JSON-LD object, array, or preset configuration
 - ga_measurement_id: Google Analytics ID, e.g. "G-XXXXXXX"
 - google_site_verification: Search Console verification token
 - robots_txt, llms_txt, security_txt: file contents
@@ -23,7 +25,12 @@ Redirects are managed with the redirect tools, not here.`;
 
 /** Reject values the public routes cannot serve. */
 function getSettingValidationError(key: string, value: unknown): string | null {
-  return key === ARD_JSON_SETTING_KEY ? getArdManifestError(value) : null;
+  if (key === ARD_JSON_SETTING_KEY) return getArdManifestError(value);
+  if (key === 'structured_data' && value !== null) {
+    const validation = validateStructuredData(value);
+    return validation.valid ? null : validation.errors.join('; ');
+  }
+  return null;
 }
 
 const settingValueSchema = z.union([
@@ -31,6 +38,7 @@ const settingValueSchema = z.union([
   z.number(),
   z.boolean(),
   z.record(z.string(), z.unknown()),
+  z.array(z.unknown()),
 ]);
 
 export function registerSettingsTools(server: McpServer) {

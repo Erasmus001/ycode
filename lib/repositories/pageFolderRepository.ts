@@ -49,8 +49,8 @@ export interface UpdatePageFolderData {
  * @returns Promise resolving to array of page folders, ordered by order field (ascending)
  * @throws Error if Supabase query fails
  */
-export async function getAllPageFolders(filters?: QueryFilters): Promise<PageFolder[]> {
-  const client = await getSupabaseAdmin();
+export async function getAllPageFolders(filters?: QueryFilters, tenantId?: string): Promise<PageFolder[]> {
+  const client = await getSupabaseAdmin(tenantId);
 
   if (!client) {
     throw new Error('Supabase not configured');

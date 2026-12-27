@@ -20,7 +20,12 @@ import { buildPageHreflangAlternatesForPage } from '@/lib/generate-page-metadata
 import { fetchErrorPage, fetchHomepage, fetchPageByPathForMetadata } from '@/lib/page-fetcher';
 import { parsePathnameForPageHead } from '@/lib/page-head-path';
 import { getDraftLayers, getPublishedLayers } from '@/lib/repositories/pageLayersRepository';
+import { getAllPageFolders, getAllPublishedPageFolders } from '@/lib/repositories/pageFolderRepository';
 import { resolveCustomCodePlaceholders } from '@/lib/resolve-cms-variables';
+import {
+  buildStructuredDataScripts,
+  withAutomaticPageBreadcrumb,
+} from '@/lib/structured-data';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 
 import type { HreflangAlternate } from '@/lib/hreflang-utils';
@@ -50,18 +55,43 @@ async function resolveHeadFromPage(
   collectionItem?: CollectionItemWithValues,
   collectionFields?: CollectionField[]
 ): Promise<string> {
-  const raw = page.settings?.custom_code?.head || '';
-  if (!raw) {
-    return '';
+  let structuredData = page.settings?.structured_data;
+  const baseUrl = options.baseUrl || options.primaryDomainUrl;
+  if (baseUrl && page.error_page === null) {
+    try {
+      const folders = isPublished
+        ? await getAllPublishedPageFolders(false, options.tenantId)
+        : await getAllPageFolders({ is_published: false }, options.tenantId);
+      const slugFieldId = page.settings?.cms?.slug_field_id;
+      const dynamicSlug = slugFieldId && collectionItem?.values?.[slugFieldId]
+        ? String(collectionItem.values[slugFieldId])
+        : null;
+      structuredData = withAutomaticPageBreadcrumb(
+        structuredData,
+        page,
+        folders,
+        baseUrl,
+        dynamicSlug,
+      );
+    } catch {
+      // Keep page rendering available if breadcrumb source data is unavailable.
+    }
   }
 
-  return resolveCustomCodePlaceholders(
+  const raw = [
+    page.settings?.custom_code?.head || '',
+    buildStructuredDataScripts(structuredData),
+  ].filter(Boolean).join('\n');
+  if (!raw) return '';
+
+  const resolved = await resolveCustomCodePlaceholders(
     raw,
     page.is_dynamic ? collectionItem : null,
     collectionFields ?? [],
     isPublished,
-    { tenantId: options.tenantId, primaryDomainUrl: options.primaryDomainUrl },
+    { tenantId: options.tenantId, primaryDomainUrl: options.primaryDomainUrl, escapeJsonLdValues: true },
   );
+  return resolved;
 }
 
 async function loadHreflangForPage(

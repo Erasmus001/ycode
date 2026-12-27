@@ -21,6 +21,10 @@ import { findLcpTextFont, type LcpTextFont } from '@/lib/font-preload'
 import type { DynamicSlugContext } from '@/lib/hreflang-utils'
 import { getValuesByFieldId } from '@/lib/repositories/collectionItemValueRepository'
 import { resolveCustomCodePlaceholders } from '@/lib/resolve-cms-variables'
+import {
+  buildStructuredDataScripts,
+  withAutomaticPageBreadcrumb,
+} from '@/lib/structured-data'
 
 import type { Locale, Page, PageFolder, Translation } from '@/types'
 
@@ -67,6 +71,8 @@ interface PageCmsSettings {
 export interface LocaleContext {
   /** Active locale (null = default). */
   locale: Locale | null
+  /** Absolute site URL, used to emit absolute structured-data breadcrumb items. */
+  baseUrl?: string | null
   /** Translations for the active locale (empty for default). */
   translations: Record<string, Translation>
   /** Published global variables (the same for every locale). */
@@ -196,9 +202,28 @@ async function renderResolved(
   // placeholders — mirrors what PageRenderer.tsx does for the live site.
   const customCode = page.settings?.custom_code
   const collectionItem = page.is_dynamic ? data.collectionItem : null
+  const breadcrumbSlugFieldId = page.settings?.cms?.slug_field_id
+  const breadcrumbDynamicSlug = breadcrumbSlugFieldId && collectionItem?.values?.[breadcrumbSlugFieldId]
+    ? String(collectionItem.values?.[breadcrumbSlugFieldId])
+    : null
+  const structuredData = withAutomaticPageBreadcrumb(
+    page.settings?.structured_data,
+    page,
+    folders,
+    ctx.baseUrl,
+    breadcrumbDynamicSlug,
+    ctx.locale,
+    ctx.translations
+  )
   const codeOptions = { globals: ctx.globals?.variables }
   const [pageCustomCodeHead, pageCustomCodeBody] = await Promise.all([
-    resolveCustomCodePlaceholders(customCode?.head || '', collectionItem, data.collectionFields ?? [], true, codeOptions),
+    resolveCustomCodePlaceholders([
+      customCode?.head || '',
+      buildStructuredDataScripts(structuredData),
+    ].filter(Boolean).join('\n'), collectionItem, data.collectionFields ?? [], true, {
+      ...codeOptions,
+      escapeJsonLdValues: true,
+    }),
     resolveCustomCodePlaceholders(customCode?.body || '', collectionItem, data.collectionFields ?? [], true, codeOptions),
   ])
 
@@ -210,12 +235,12 @@ async function renderResolved(
     return translated ? resolveMetaText(translated, collectionItem, ctx.globals) : ''
   }
 
-  const slugFieldId = page.settings?.cms?.slug_field_id
+  const hreflangSlugFieldId = page.settings?.cms?.slug_field_id
   const dynamicSlug: DynamicSlugContext | null =
-    page.is_dynamic && data.collectionItem && slugFieldId
+    page.is_dynamic && data.collectionItem && hreflangSlugFieldId
       ? {
         itemId: data.collectionItem.id,
-        defaultValue: String(data.collectionItem.values?.[slugFieldId] ?? ''),
+        defaultValue: String(data.collectionItem.values?.[hreflangSlugFieldId] ?? ''),
       }
       : null
 

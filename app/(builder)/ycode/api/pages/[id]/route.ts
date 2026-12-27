@@ -9,6 +9,7 @@ import {
 import { deleteTranslationsInBulk } from '@/lib/repositories/translationRepository';
 import { getRoutePathsForPages, invalidatePages } from '@/lib/services/cacheService';
 import { noCache } from '@/lib/api-response';
+import { validateStructuredData } from '@/lib/structured-data';
 
 // Disable caching for this route
 export const dynamic = 'force-dynamic';
@@ -60,6 +61,12 @@ export async function PUT(
   try {
     const { id } = await params;
     const body = await request.json();
+    if (body.settings?.structured_data != null) {
+      const validation = validateStructuredData(body.settings.structured_data);
+      if (!validation.valid) {
+        return noCache({ error: validation.errors.join('; ') }, 400);
+      }
+    }
 
     // Get current draft page to check its state
     // Repository update functions only update draft versions

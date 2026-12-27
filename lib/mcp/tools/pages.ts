@@ -5,9 +5,20 @@ import { getAllPageFolders } from '@/lib/repositories/pageFolderRepository';
 import { upsertDraftLayers } from '@/lib/repositories/pageLayersRepository';
 import { getSettingByKey, setSetting } from '@/lib/repositories/settingsRepository';
 import { broadcastPageCreated, broadcastPageUpdated, broadcastPageDeleted, broadcastLayersChanged } from '@/lib/mcp/broadcast';
+import { validateStructuredData } from '@/lib/structured-data';
 import type { Redirect } from '@/types';
 
 const REDIRECTS_KEY = 'redirects';
+const structuredDataConfigSchema = z.object({
+  enabled: z.boolean().optional(),
+  preset: z.enum(['Organization', 'Article', 'Product', 'FAQ', 'FAQPage', 'Breadcrumb', 'BreadcrumbList', 'Event', 'Custom']).optional(),
+  data: z.union([z.record(z.string(), z.unknown()), z.array(z.unknown())]).optional(),
+}).strict();
+const structuredDataSchema = z.union([
+  structuredDataConfigSchema,
+  z.array(z.union([structuredDataConfigSchema, z.record(z.string(), z.unknown())])),
+  z.record(z.string(), z.unknown()),
+]);
 
 async function getRedirects(): Promise<Redirect[]> {
   const value = await getSettingByKey(REDIRECTS_KEY);
@@ -164,6 +175,7 @@ how next-item / previous-item links traverse the collection.`,
         head: z.string().optional().describe('HTML to inject into <head> (analytics, JSON-LD, meta tags). Use {{Globals.Name}} for globals and {{FieldName}} for CMS values on dynamic pages — never <ycode-inline-variable>.'),
         body: z.string().optional().describe('HTML to inject before </body>. Use {{Globals.Name}} for globals and {{FieldName}} for CMS values on dynamic pages — never <ycode-inline-variable>.'),
       }).optional(),
+      structured_data: structuredDataSchema.optional().describe('Structured JSON-LD configuration or raw JSON-LD object/array. Presets support Organization, Article, Product, FAQ, Breadcrumb, and Event; use data placeholders like {{FieldName}} or {{Globals.Name}}.'),
       auth: z.object({
         enabled: z.boolean().describe('Enable or disable password protection'),
         password: z.string().optional().describe('Password for accessing the page'),
@@ -177,7 +189,17 @@ how next-item / previous-item links traverse the collection.`,
         }).optional().describe('Controls how next-item / previous-item link keywords traverse this page\'s collection.'),
       }).nullable().optional().describe('CMS binding for dynamic pages. Pass null to clear.'),
     },
-    async ({ page_id, seo, custom_code, auth, cms }) => {
+    async ({ page_id, seo, custom_code, structured_data, auth, cms }) => {
+      if (structured_data !== undefined) {
+        const validation = validateStructuredData(structured_data);
+        if (!validation.valid) {
+          return {
+            content: [{ type: 'text' as const, text: validation.errors.join('; ') }],
+            isError: true,
+          };
+        }
+      }
+
       const existing = await getPageById(page_id);
       if (!existing) {
         return { content: [{ type: 'text' as const, text: `Error: Page "${page_id}" not found.` }], isError: true };
@@ -201,6 +223,10 @@ how next-item / previous-item links traverse the collection.`,
           ...(custom_code.head !== undefined ? { head: custom_code.head } : {}),
           ...(custom_code.body !== undefined ? { body: custom_code.body } : {}),
         };
+      }
+
+      if (structured_data !== undefined) {
+        settings.structured_data = structured_data;
       }
 
       if (auth) {
