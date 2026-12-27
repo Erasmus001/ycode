@@ -62,3 +62,20 @@ export async function compileTailwindCss(candidates: Iterable<string>): Promise<
   const compiler = await createCompiler();
   return compiler.build(safe);
 }
+
+/**
+ * Compile and validate a Tailwind theme source containing `@theme` variables.
+ * The returned CSS verifies that Tailwind accepts the theme before it is downloaded.
+ */
+export async function compileTailwindThemeCss(themeCss: string, candidates: Iterable<string> = []): Promise<string> {
+  const compiler = await compile(`${await getCompilerInput()}\n${themeCss}`, {
+    base: process.cwd(),
+    async loadStylesheet(id: string, base: string) {
+      const fullPath = join(dirname(base), id);
+      const content = await readFile(fullPath, 'utf-8');
+      return { path: fullPath, content, base: dirname(fullPath) };
+    },
+  });
+  const safe = Array.from(new Set(candidates)).filter(isSafeTailwindCandidate);
+  return compiler.build(safe);
+}
