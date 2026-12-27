@@ -454,6 +454,396 @@ Possible capabilities include:
 
 ---
 
+## 11. Built-in site search and AI answer widget
+
+### Description
+
+Give every published Ycode site a native search experience instead of requiring a third-party service.
+
+Possible capabilities include:
+
+- Search index covering published pages and collection items
+- A drop-in searchable overlay component users can place on any page
+- Filters by content type, locale, and collection
+- Keyboard-first search interface with instant results
+- Optional AI-generated answers that summarize results using the existing agent runtime
+- Search analytics such as top queries and zero-result queries
+- Index rebuilds triggered automatically by publishing
+
+### Why it is beneficial
+
+- Every content-driven website eventually needs search, and users currently have no built-in option.
+- Keeps visitors on the site instead of sending them to external search tools.
+- Structured CMS content makes Ycode results far more relevant than generic browser find.
+- AI answers turn a simple lookup into a self-service support experience.
+- Reuses the existing agent runtime, so answer mode is cheap to add after basic search.
+
+### Implementation considerations
+
+- Build a search index over published pages and collection items in a new `lib/search/` module.
+- Invalidate the index through the existing publish and cache-tag flow so results never lag behind publishing.
+- Respect locale filtering, page authentication, and password-protected pages when indexing.
+- Ship the overlay as a standard builder layer or component with configurable placeholders and result counts.
+- Keep AI answers optional, off by default, and clearly separated from deterministic results.
+- Measure index size and query latency for large sites and paginate aggressively.
+
+### Priority
+
+**High.** This is a verified gap in the current product and an expected feature for any content site.
+
+---
+
+## 12. Visual version diff and time travel
+
+### Description
+
+Make the existing version history interactive by letting users compare and restore with full context.
+
+Possible capabilities include:
+
+- Side-by-side structural diff of the layer tree between any two versions
+- Rendered screenshot comparison using deterministic page snapshots
+- A visual timeline of versions with author and change summaries
+- Restore an entire version or only a selected section
+- Highlight exactly which layers, styles, and settings changed
+- Compare a draft against the currently published state
+- Link each change to the version that introduced it
+
+### Why it is beneficial
+
+- Version history is only useful if users can see what changed before restoring.
+- Removes the fear of rolling back by making the outcome predictable.
+- Supports review conversations by giving everyone a shared view of changes.
+- Turns undo from a single-step action into a navigable timeline.
+- Builds on infrastructure that already exists, so the value arrives quickly.
+
+### Implementation considerations
+
+- Build on the existing `versions` table, version API, and full-turn undo snapshots.
+- Store deterministic per-version screenshots generated at save time rather than rendering on demand.
+- Resolve layer-tree diffs by stable layer identifiers, not array positions.
+- Keep partial restore transactional so a section restore cannot corrupt the surrounding tree.
+- Preserve author attribution and timestamps already tracked by the version system.
+- Handle large page trees efficiently by diffing only changed subtrees.
+
+### Priority
+
+**High.** It makes an existing flagship feature dramatically more trustworthy.
+
+---
+
+## 13. AI translation workflow
+
+### Description
+
+Automate the labor-intensive part of running a multilingual site.
+
+Possible capabilities include:
+
+- One-click AI translation of pages and collection items
+- A glossary or termbase for brand terms that must never be translated freely
+- A per-locale dashboard showing missing, outdated, and machine-translated strings
+- Translation memory so repeated phrases stay consistent across the project
+- Human review and approval before machine translations go live
+- Re-translate only content that changed since the last run
+- Consistency checks for placeholder and variable integrity
+
+### Why it is beneficial
+
+- Localization is a core Ycode strength, but manual translation is its biggest cost.
+- Consistent brand terminology across languages builds professional credibility.
+- The dashboard makes translation completeness visible instead of guessed.
+- Reuse of translation memory prevents paying for the same string twice.
+- Review-before-publish keeps AI output from reaching the live site unverified.
+
+### Implementation considerations
+
+- Extend the existing locales, translations, and bulk translation APIs.
+- Reuse the installed AI provider SDKs with a strict, structured output schema.
+- Key translation memory and glossaries by source string hash so updates are detected.
+- Never auto-publish machine translations; require an explicit approval step.
+- Preserve existing translation overrides when re-running a translation pass.
+- Validate that placeholders, variables, and links survive translation unchanged.
+
+### Priority
+
+**High.** It removes the main barrier to adopting Ycode for international sites.
+
+---
+
+## 14. Automation rules engine
+
+### Description
+
+Let users define event-driven rules without leaving Ycode or wiring external services.
+
+Possible capabilities include:
+
+- Triggers such as page published, form submitted, and collection item created or updated
+- Schedule-based triggers for recurring actions
+- Conditions that filter when a rule fires
+- Actions such as sending an email, calling a webhook, running an app integration, or creating a CMS item
+- A visual trigger, condition, and action builder
+- Per-rule execution history with success and failure states
+- Manual re-run of a failed execution
+
+### Why it is beneficial
+
+- Converts repeated manual work into configured behavior.
+- Removes the need for a third-party automation tool for common workflows.
+- Gives form submissions and content events a path into existing business systems.
+- Execution history makes automated behavior debuggable instead of mysterious.
+- Builds directly on the webhooks and integration infrastructure already present.
+
+### Implementation considerations
+
+- Extend the existing webhooks tables and the `apps` integration registry rather than starting a new subsystem.
+- Persist rules separately from executions, and store executions with retry and error details.
+- Make every action idempotent so a retry cannot duplicate an email or CMS item.
+- Enforce role and permission checks when a rule is created or modified.
+- Add rate limiting and per-rule concurrency limits to protect downstream services.
+- Surface configuration, authorization, and execution errors as distinct states in the UI.
+
+### Priority
+
+**Medium to high.** It turns existing integrations into a coherent automation story.
+
+---
+
+## 15. Backups, restore points, and project cloning
+
+### Description
+
+Protect project data and make starting a new site fast.
+
+Possible capabilities include:
+
+- Scheduled automatic snapshots of pages, collections, settings, and assets
+- One-click restore to a chosen snapshot
+- Manual restore points created before risky operations such as migrations
+- Clone an existing project into a new one for agency templates or client starts
+- Snapshot browser showing date, author, and change summary
+- Selective restore of collections or pages only
+- Retention policy configuration per project
+
+### Why it is beneficial
+
+- Gives self-hosted operators a real disaster recovery path.
+- Removes the risk from upgrades and bulk edits by making undo permanent.
+- Cloning lets agencies launch client sites from proven starting points in minutes.
+- Restore points make experiments safe to attempt.
+- Complements the existing version history, which covers edits but not whole-project recovery.
+
+### Implementation considerations
+
+- Extend the existing project export and import routes rather than building a separate format.
+- Make restore transactional so a failed restore leaves the project untouched.
+- Guard against migration replay using the existing replay guard utilities.
+- Exclude secrets, API keys, and integration credentials from snapshots by default.
+- Store asset references without duplicating large binaries wherever possible.
+- Verify clone and restore against a project that uses dynamic pages and localization.
+
+### Priority
+
+**Medium.** It is essential operational safety, though less visible during daily editing.
+
+---
+
+## 16. Visual sitemap and navigation manager
+
+### Description
+
+Provide a bird's-eye view of the entire site structure and manage navigation from one place.
+
+Possible capabilities include:
+
+- Drag-and-drop sitemap diagram generated from pages and folders
+- Navigation menu builder for headers, footers, and submenus
+- Detection of orphan pages with no incoming links
+- Broken-link and dead-end preview across the site
+- Rename, move, and reparent pages directly from the diagram
+- Shareable read-only sitemap view for stakeholders
+- Print and export of the site architecture
+
+### Why it is beneficial
+
+- Makes information architecture visible instead of inferred from a page list.
+- Orphan and broken-link detection prevents pages nobody can reach.
+- Menu management becomes a design task rather than a settings chore.
+- Stakeholders can review structure without learning the builder.
+- Complements launch QA by catching structural problems before publishing checks run.
+
+### Implementation considerations
+
+- Derive the diagram from existing pages and folder data with no new source of truth.
+- Start read-only, then add editing with the same permission checks as the pages API.
+- Recompute orphan and broken-link analysis in the background for large sites.
+- Persist layout positions per project so the diagram is stable between sessions.
+- Integrate with redirects so moved pages can offer a suggested redirect automatically.
+- Keep the view responsive by virtualizing very large site trees.
+
+### Priority
+
+**Medium.** It adds a planning dimension the builder currently lacks.
+
+---
+
+## 17. Design-token export
+
+### Description
+
+Export the design decisions already stored in Ycode in formats other tools can consume.
+
+Possible capabilities include:
+
+- Export of color variables, fonts, and layer styles as CSS custom properties
+- Tailwind theme generation matching the project palette and typography
+- W3C Design Tokens JSON export
+- Figma-compatible token export for design handoff
+- Documentation page listing every token with usage examples
+- Diff of token changes between exports
+- Optional live sync to supported design tools
+
+### Why it is beneficial
+
+- Bridges visual design and developer workflows without manual transcription.
+- Ycode already stores this data, so the export is nearly pure value.
+- Low effort relative to the perceived maturity it signals.
+- Keeps design and code aligned by making the same tokens authoritative in both places.
+- Supports teams that use Ycode for pages but code for applications.
+
+### Implementation considerations
+
+- Build a read-only export path from the existing color variable, font, and layer style stores.
+- Version the token schema so consumers can detect format changes.
+- Keep naming stable and derive token names deterministically from existing identifiers.
+- Validate that generated CSS and Tailwind output compile before offering the download.
+- Avoid coupling exports to a single project locale or breakpoint.
+- Defer live sync until the static export format is stable.
+
+### Priority
+
+**Medium.** A quick win with high perceived value for developer-facing teams.
+
+---
+
+## 18. Structured data (JSON-LD) builder
+
+### Description
+
+Let users add machine-readable structured data to pages without editing code.
+
+Possible capabilities include:
+
+- Presets for Organization, Article, Product, FAQ, Breadcrumb, and Event
+- Fields bound directly to collection values so markup stays current
+- Per-page and global structured data configuration
+- Validation with clear error messages before publishing
+- Preview of how the result may appear in search results
+- Automatic breadcrumb generation from the page tree
+- Audit of pages missing recommended structured data
+
+### Why it is beneficial
+
+- Unlocks rich results and improved search visibility for nontechnical users.
+- CMS-bound fields mean the markup never drifts from the visible content.
+- Completes the existing SEO toolset alongside metadata, hreflang, and sitemap settings.
+- Validation prevents malformed markup that search engines silently ignore.
+- Findings can feed directly into the roadmap's quality assistant.
+
+### Implementation considerations
+
+- Emit JSON-LD through the existing page head resolution path.
+- Validate every preset against schema.org expectations before saving.
+- Bind collection-backed fields through the existing CMS variable resolution.
+- Generate breadcrumbs from the same folder hierarchy used by the sitemap.
+- Record which structured data each page emits for later auditing.
+- Keep presets extensible so new types can be added without schema changes.
+
+### Priority
+
+**Medium.** A focused SEO improvement that builds on existing settings infrastructure.
+
+---
+
+## 19. Consent and privacy center
+
+### Description
+
+Provide the privacy foundation that modern sites require before analytics or marketing tools are enabled.
+
+Possible capabilities include:
+
+- A configurable cookie and consent banner component
+- Consent logging with timestamp, choice, and region
+- Per-integration consent gating so scripts load only after approval
+- Region-aware default policies
+- Withdrawal of consent at any time with immediate effect
+- Privacy policy link and preference management panel
+- Compliance-oriented reporting of captured consents
+
+### Why it is beneficial
+
+- Makes it possible to add analytics responsibly rather than retrofitting compliance later.
+- Protects site owners from avoidable privacy violations.
+- Visitors gain transparency and control over their data.
+- Gating scripts by consent improves initial page performance.
+- Establishes the foundation the roadmap's analytics feature depends on.
+
+### Implementation considerations
+
+- Store consent events without collecting personally identifiable information.
+- Gate published-page scripts at load time rather than after execution.
+- Keep region detection conservative and configurable, never hard-coded.
+- Integrate with the existing security settings page instead of adding a separate area.
+- Ensure consent state survives caching and does not leak across visitors.
+- Document clearly that automated checks do not constitute legal compliance advice.
+
+### Priority
+
+**Medium to high.** It should land before the analytics feature ships.
+
+---
+
+## 20. AI asset studio
+
+### Description
+
+Bring common image-editing tasks into the asset manager with AI assistance.
+
+Possible capabilities include:
+
+- AI image generation from a text prompt
+- Background removal and replacement
+- Smart cropping that respects the focal point for each breakpoint
+- Automatic tagging and folder suggestions for uploaded assets
+- Alt-text suggestions for accessibility
+- Image upscaling for low-resolution uploads
+- Duplicate and near-duplicate detection
+
+### Why it is beneficial
+
+- Keeps routine image work inside Ycode instead of external editors.
+- Automatic tagging and duplicate detection keeps large libraries navigable.
+- Alt-text suggestions raise accessibility with minimal effort from the user.
+- Smart cropping prevents awkward automated layouts across breakpoints.
+- Reuses AI SDKs and `sharp`, both already present in the project.
+
+### Implementation considerations
+
+- Run generation and heavy edits as background jobs with visible progress.
+- Preserve the original asset and store AI results as new versions.
+- Coordinate alt-text suggestions with the roadmap's quality assistant to avoid duplicate work.
+- Enforce upload security checks on generated images exactly like uploaded ones.
+- Store prompts and generation parameters for reproducibility and cost tracking.
+- Keep usage metered so AI features remain predictable for self-hosted operators.
+
+### Priority
+
+**Medium.** It extends existing asset tooling with features users increasingly expect.
+
+---
+
 ## Recommended roadmap
 
 ### Phase 1: Publishing confidence
@@ -462,6 +852,7 @@ Possible capabilities include:
 2. Deployment environments
 3. AI quality assistant
 4. CMS editorial workflows
+5. Visual version diff and time travel
 
 This phase helps users publish safely and establishes a strong quality and review loop.
 
@@ -471,6 +862,8 @@ This phase helps users publish safely and establishes a strong quality and revie
 2. Component and design-system management
 3. Integration marketplace
 4. Analytics and experimentation
+5. AI translation workflow
+6. Automation rules engine
 
 This phase improves collaboration, repeatability, and integrations for agencies and larger teams.
 
@@ -478,8 +871,20 @@ This phase improves collaboration, repeatability, and integrations for agencies 
 
 1. Plugin and theme ecosystem
 2. Ecommerce and booking primitives
+3. Design-token export
+4. Structured data (JSON-LD) builder
+5. Consent and privacy center
+6. AI asset studio
 
 These features can broaden Ycode into vertical and developer ecosystems, but they require more API stability and security investment.
+
+### Phase 4: Site experience and operations
+
+1. Built-in site search and AI answers
+2. Visual sitemap and navigation manager
+3. Backups and project cloning
+
+This phase covers the day-to-day operation of running a live site, including discovery, structure, and recovery.
 
 ## Highest-value first feature
 
@@ -505,3 +910,7 @@ This feature is especially valuable because it combines Ycode's strongest existi
 - Responsive canvas behavior
 - Asset and global-variable management
 - Existing version and undo mechanics
+
+### Highest-value new addition
+
+Among the features added in sections 11 through 20, **Built-in site search and AI answers (11)** and **Visual version diff and time travel (12)** are the recommended next picks after launch QA. Both fill verified gaps in the current product and reuse infrastructure that already exists, the publish and cache-tag flow for search indexing and the version snapshot system for diffs, so they deliver value quickly without new subsystems.

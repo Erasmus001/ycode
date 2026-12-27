@@ -1,6 +1,7 @@
 import type { Knex } from 'knex';
+import fs from 'fs';
 import path from 'path';
-import { credentials } from './lib/credentials.ts';
+import { getSupabaseConfigFromEnv } from './lib/supabase-env.ts';
 import { parseSupabaseConfig } from './lib/supabase-config-parser.ts';
 import type { SupabaseConfig } from './types/index.ts';
 
@@ -11,12 +12,38 @@ import type { SupabaseConfig } from './types/index.ts';
  * against the user's Supabase PostgreSQL database.
  */
 
+// Minimal .env loader (no dotenv dependency), mirroring how `next dev` and
+// `next build` read the same file so the CLI migrates against the same
+// database as the app. Only fills vars that aren't already set, so a real
+// environment always wins.
+function loadEnvFile(): void {
+  for (const file of ['.env.local', '.env']) {
+    const full = path.resolve(process.cwd(), file);
+    if (!fs.existsSync(full)) continue;
+    const content = fs.readFileSync(full, 'utf8');
+    for (const rawLine of content.split('\n')) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq === -1) continue;
+      const key = line.slice(0, eq).trim();
+      let value = line.slice(eq + 1).trim();
+      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+        value = value.slice(1, -1);
+      }
+      if (key && process.env[key] === undefined) process.env[key] = value;
+    }
+  }
+}
+
+loadEnvFile();
+
 /**
- * Load Supabase credentials from centralized storage
- * Uses environment variables on Vercel, file-based storage locally
+ * Load Supabase credentials from the environment
+ * (set by Vercel, by the shell, or by the .env file loaded above)
  */
 async function getSupabaseConnectionParams() {
-  const config = await credentials.get<SupabaseConfig>('supabase_config');
+  const config: SupabaseConfig | null = getSupabaseConfigFromEnv();
 
   if (!config?.connectionUrl || !config?.dbPassword) {
     throw new Error('Supabase not configured. Please run setup first.');

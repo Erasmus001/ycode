@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { escapeHtml } from '@/lib/escape-html';
 import { getSupabaseAdmin } from '@/lib/supabase-server';
 import { getKnexClient } from '@/lib/knex-client';
+import { asSchemaNotReadyError } from '@/lib/schema-not-ready';
 import { buildSlugPath, buildDynamicPageUrl, buildLocalizedDynamicPageUrl, detectLocaleFromPath, matchPageWithTranslatedSlugs, matchDynamicPageWithTranslatedSlugs, type PageRouteFields } from '@/lib/page-utils';
 import { getItemWithValues, getItemValues, getItemsWithValuesByIds, getItemIdsByFieldValue, getItemsByCollectionId, getSlugsByItemIds } from '@/lib/repositories/collectionItemRepository';
 import { getValuesByItemIds } from '@/lib/repositories/collectionItemValueRepository';
@@ -1111,11 +1112,16 @@ export const fetchHomepageOrThrow = cache(async function fetchHomepageOrThrow(
   ]);
 
   if (homepageError && homepageError.code !== NO_ROWS_ERROR_CODE) {
-    throw new Error(`Failed to fetch homepage: ${homepageError.message}`);
+    // A missing `pages` table means the schema hasn't been migrated yet, not
+    // that this site has no homepage — surface it as its own error type so
+    // callers can tell those two situations apart.
+    throw asSchemaNotReadyError(homepageError, 'Failed to fetch homepage')
+      ?? new Error(`Failed to fetch homepage: ${homepageError.message}`);
   }
 
   if (localesError) {
-    throw new Error(`Failed to fetch locales: ${localesError.message}`);
+    throw asSchemaNotReadyError(localesError, 'Failed to fetch locales')
+      ?? new Error(`Failed to fetch locales: ${localesError.message}`);
   }
 
   if (!homepage) {

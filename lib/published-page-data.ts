@@ -2,8 +2,10 @@ import 'server-only';
 
 import { cache } from 'react';
 import { unstable_cache } from 'next/cache';
+import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 import { fetchHomepageOrThrow, fetchPageByPath, reassemblePageData, splitPageData } from '@/lib/page-fetcher';
 import { getSupabaseConfig } from '@/lib/supabase-server';
+import { SchemaNotReadyError } from '@/lib/schema-not-ready';
 import type { PageData, PaginationContext } from '@/lib/page-fetcher';
 
 /**
@@ -57,6 +59,10 @@ export const fetchPublishedPageWithLayers = cache(async (slugPath: string) => {
  * Fetch the published homepage. Throws when the database cannot be read, so
  * neither the data cache nor the ISR page stores a failed lookup as the
  * "Welcome to Ycode" screen; null means the site has no published homepage.
+ *
+ * Exception: during `next build` a missing schema (env vars set, migrations
+ * not yet run against that database) returns null so the build bakes the
+ * welcome screen instead of failing the deploy.
  */
 export const fetchPublishedHomepage = cache(async () => {
   // Before setup there is no database to read, and `next build` prerenders `/`
@@ -67,29 +73,40 @@ export const fetchPublishedHomepage = cache(async () => {
   const opts = { tags, revalidate: false as const };
   const paginationContext: PaginationContext = { basePath: '/' };
 
-  const [core, layers] = await Promise.all([
-    unstable_cache(
-      async () => {
-        const data = await fetchHomepageOrThrow(true, paginationContext);
-        if (!data) return null;
-        return splitPageData(data as PageData).core;
-      },
-      ['core-/'],
-      opts
-    )(),
-    unstable_cache(
-      async () => {
-        const data = await fetchHomepageOrThrow(true, paginationContext);
-        if (!data) return null;
-        return splitPageData(data as PageData).layers;
-      },
-      ['layers-/'],
-      opts
-    )(),
-  ]);
+  try {
+    const [core, layers] = await Promise.all([
+      unstable_cache(
+        async () => {
+          const data = await fetchHomepageOrThrow(true, paginationContext);
+          if (!data) return null;
+          return splitPageData(data as PageData).core;
+        },
+        ['core-/'],
+        opts
+      )(),
+      unstable_cache(
+        async () => {
+          const data = await fetchHomepageOrThrow(true, paginationContext);
+          if (!data) return null;
+          return splitPageData(data as PageData).layers;
+        },
+        ['layers-/'],
+        opts
+      )(),
+    ]);
 
-  if (!core) return null;
-  return reassemblePageData(core, layers || []);
+    if (!core) return null;
+    return reassemblePageData(core, layers || []);
+  } catch (error) {
+    // Env vars can exist before the schema does (first Vercel deploy, or a
+    // stale PostgREST schema cache). Bake the welcome screen during the build
+    // rather than failing the deploy; request-time renders keep throwing so a
+    // failed lookup is never cached as "this site has no homepage".
+    if (error instanceof SchemaNotReadyError && process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) {
+      return null;
+    }
+    throw error;
+  }
 });
 
 const getPublishedRouteStore = cache((): { slugPath?: string } => ({}));
