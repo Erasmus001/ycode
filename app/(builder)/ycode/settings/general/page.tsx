@@ -47,6 +47,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import CodeEditorFieldVariables from '../../components/CodeEditorFieldVariables';
 import FileManagerDialog from '../../components/FileManagerDialog';
+import DesignTokenExportSettings from '../../components/DesignTokenExportSettings';
 import { toast } from 'sonner';
 import { ASSET_CATEGORIES } from '@/lib/asset-constants';
 import { validateStructuredData } from '@/lib/structured-data';
@@ -354,6 +355,7 @@ export default function GeneralSettingsPage() {
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="w-full">
             <TabsTrigger value="website">Website</TabsTrigger>
+            <TabsTrigger value="design-tokens">Design tokens</TabsTrigger>
             <TabsTrigger value="seo">SEO</TabsTrigger>
             <TabsTrigger value="custom-code">Custom code</TabsTrigger>
           </TabsList>
@@ -587,6 +589,10 @@ export default function GeneralSettingsPage() {
               </div>
             )}
 
+          </TabsContent>
+
+          <TabsContent value="design-tokens" className="mt-2">
+            <DesignTokenExportSettings />
           </TabsContent>
 
           <TabsContent value="seo" className="mt-2">
