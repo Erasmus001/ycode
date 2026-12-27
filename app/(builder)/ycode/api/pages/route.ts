@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { getAllPages, createPage, enrichDraftPagesWithPublishStatus } from '@/lib/repositories/pageRepository';
 import { upsertDraftLayers } from '@/lib/repositories/pageLayersRepository';
 import { noCache } from '@/lib/api-response';
+import { validateStructuredData } from '@/lib/structured-data';
 
 // Disable caching for this route
 export const dynamic = 'force-dynamic';
@@ -88,6 +89,12 @@ export async function POST(request: NextRequest) {
       error_page = null,
       settings = {},
     } = body;
+    if (settings?.structured_data != null) {
+      const validation = validateStructuredData(settings.structured_data);
+      if (!validation.valid) {
+        return noCache({ error: validation.errors.join('; ') }, 400);
+      }
+    }
 
     // Validate required fields
     if (!name) {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isAgentSecretSettingKey } from '@/lib/agent/config';
 import { setSettings } from '@/lib/repositories/settingsRepository';
 import { clearAllCache, getAllPublishedRoutes, warmRoutes } from '@/lib/services/cacheService';
+import { validateStructuredData } from '@/lib/structured-data';
 
 /**
  * Setting keys that don't affect public-page rendering. Mirrors the list in
@@ -35,6 +36,12 @@ export async function PUT(request: NextRequest) {
         { error: 'Missing or invalid settings object in request body' },
         { status: 400 }
       );
+    }
+    if (Object.prototype.hasOwnProperty.call(settings, 'structured_data') && settings.structured_data !== null) {
+      const validation = validateStructuredData(settings.structured_data);
+      if (!validation.valid) {
+        return NextResponse.json({ error: validation.errors.join('; ') }, { status: 400 });
+      }
     }
 
     const count = await setSettings(settings);

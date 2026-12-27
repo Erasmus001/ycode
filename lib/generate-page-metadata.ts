@@ -24,6 +24,7 @@ import { generateColorVariablesCss } from '@/lib/repositories/colorVariableRepos
 import { buildPageHreflangAlternates, type HreflangAlternate } from '@/lib/hreflang-utils';
 import { getTranslatedAssetId, getTranslatedText, keyTranslations } from '@/lib/locale-runtime';
 import { buildAbsolutePageUrl, getSiteBaseUrl } from '@/lib/url-utils';
+import { buildStructuredDataScripts } from '@/lib/structured-data';
 
 /**
  * Global page render settings fetched once per page render
@@ -100,6 +101,7 @@ async function fetchGlobalPageSettingsImpl(isPreview = false): Promise<GlobalPag
     'published_css',
     'custom_code_head',
     'custom_code_body',
+    'structured_data',
     'ycode_badge',
     'published_at',
     'favicon_asset_id',
@@ -140,7 +142,10 @@ async function fetchGlobalPageSettingsImpl(isPreview = false): Promise<GlobalPag
 
   const [colorVariablesCss, globalCustomCodeHead, globalCustomCodeBody] = await Promise.all([
     generateColorVariablesCss(),
-    resolveCustomCodePlaceholders(settings.custom_code_head || '', null, [], !isPreview),
+    resolveCustomCodePlaceholders([
+      settings.custom_code_head || '',
+      buildStructuredDataScripts(settings.structured_data),
+    ].filter(Boolean).join('\n'), null, [], !isPreview, { escapeJsonLdValues: true }),
     resolveCustomCodePlaceholders(settings.custom_code_body || '', null, [], !isPreview),
   ]);
 

@@ -49,6 +49,8 @@ import { cn } from '@/lib/utils';
 import { buildFieldGroups, getFieldIcon, IMAGE_FIELD_TYPES, RICH_TEXT_FIELD_TYPES, type FieldGroup as CollectionFieldGroup } from '@/lib/collection-field-utils';
 import { useGlobalsStore } from '@/stores/useGlobalsStore';
 import CodeEditorFieldVariables from './CodeEditorFieldVariables';
+import { validateStructuredData } from '@/lib/structured-data';
+import StructuredDataSearchPreview from '@/components/structured-data-search-preview';
 
 export interface PageSettingsPanelHandle {
   checkUnsavedChanges: () => Promise<boolean>;
@@ -131,6 +133,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
 
   const [customCodeHead, setCustomCodeHead] = useState('');
   const [customCodeBody, setCustomCodeBody] = useState('');
+  const [structuredDataJson, setStructuredDataJson] = useState('');
   const customCodeHeadRef = useRef<HTMLTextAreaElement | null>(null);
   const customCodeBodyRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -213,6 +216,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
     seoNoindex: boolean;
     customCodeHead: string;
     customCodeBody: string;
+    structuredDataJson: string;
     authEnabled: boolean;
     authPassword: string;
     collectionId: string | null;
@@ -353,6 +357,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
       seoNoindex !== initial.seoNoindex ||
       customCodeHead !== initial.customCodeHead ||
       customCodeBody !== initial.customCodeBody ||
+      structuredDataJson !== initial.structuredDataJson ||
       authEnabled !== initial.authEnabled ||
       authPassword !== initial.authPassword ||
       collectionId !== initial.collectionId ||
@@ -369,7 +374,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
 
     return hasChanges;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, slug, pageFolderId, isIndex, seoTitle, seoDescription, seoImage, seoNoindex, customCodeHead, customCodeBody, authEnabled, authPassword, collectionId, slugFieldId, nextPrevSortBy, nextPrevSortOrder, stageForPublish, canHandleStatus, saveCounter]);
+  }, [name, slug, pageFolderId, isIndex, seoTitle, seoDescription, seoImage, seoNoindex, customCodeHead, customCodeBody, structuredDataJson, authEnabled, authPassword, collectionId, slugFieldId, nextPrevSortBy, nextPrevSortOrder, stageForPublish, canHandleStatus, saveCounter]);
 
   // Expose method to check for unsaved changes externally
   useImperativeHandle(ref, () => ({
@@ -452,6 +457,13 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
           initialValuesRef.current.seoNoindex = isPageErrorPage ? true : (settings?.seo?.noindex || false);
           initialValuesRef.current.customCodeHead = settings?.custom_code?.head || '';
           initialValuesRef.current.customCodeBody = settings?.custom_code?.body || '';
+          initialValuesRef.current.structuredDataJson =
+            settings?.structured_data
+              ? typeof settings.structured_data === 'string'
+                ? settings.structured_data
+                : JSON.stringify(settings.structured_data, null, 2)
+              : '';
+          setStructuredDataJson(initialValuesRef.current.structuredDataJson);
           initialValuesRef.current.authEnabled = settings?.auth?.enabled || false;
           initialValuesRef.current.authPassword = settings?.auth?.password || '';
           initialValuesRef.current.collectionId = settings?.cms?.collection_id || null;
@@ -483,6 +495,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
       seoNoindex !== initialValuesRef.current.seoNoindex ||
       customCodeHead !== initialValuesRef.current.customCodeHead ||
       customCodeBody !== initialValuesRef.current.customCodeBody ||
+      structuredDataJson !== initialValuesRef.current.structuredDataJson ||
       authEnabled !== initialValuesRef.current.authEnabled ||
       authPassword !== initialValuesRef.current.authPassword ||
       collectionId !== initialValuesRef.current.collectionId ||
@@ -527,6 +540,11 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
       const initialSeoNoindex = isErrorPage ? true : (settings?.seo?.noindex || false);
       const initialCustomCodeHead = settings?.custom_code?.head || '';
       const initialCustomCodeBody = settings?.custom_code?.body || '';
+      const initialStructuredData = settings?.structured_data
+        ? typeof settings.structured_data === 'string'
+          ? settings.structured_data
+          : JSON.stringify(settings.structured_data, null, 2)
+        : '';
       const initialAuthEnabled = settings?.auth?.enabled || false;
       const initialAuthPassword = settings?.auth?.password || '';
       const initialCollectionId = settings?.cms?.collection_id || null;
@@ -548,6 +566,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
         seoNoindex: initialSeoNoindex,
         customCodeHead: initialCustomCodeHead,
         customCodeBody: initialCustomCodeBody,
+        structuredDataJson: initialStructuredData,
         authEnabled: initialAuthEnabled,
         authPassword: initialAuthPassword,
         collectionId: initialCollectionId,
@@ -566,6 +585,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
       setSeoNoindex(initialSeoNoindex);
       setCustomCodeHead(initialCustomCodeHead);
       setCustomCodeBody(initialCustomCodeBody);
+      setStructuredDataJson(initialStructuredData);
       setAuthEnabled(initialAuthEnabled);
       setAuthPassword(initialAuthPassword);
       setCollectionId(initialCollectionId);
@@ -585,6 +605,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
         seoNoindex: false,
         customCodeHead: '',
         customCodeBody: '',
+        structuredDataJson: '',
         authEnabled: false,
         authPassword: '',
         collectionId: null,
@@ -603,6 +624,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
       setSeoNoindex(false);
       setCustomCodeHead('');
       setCustomCodeBody('');
+      setStructuredDataJson('');
       setAuthEnabled(false);
       setAuthPassword('');
       setCollectionId(null);
@@ -857,6 +879,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
         setSeoNoindex(initialValuesRef.current.seoNoindex);
         setCustomCodeHead(initialValuesRef.current.customCodeHead);
         setCustomCodeBody(initialValuesRef.current.customCodeBody);
+        setStructuredDataJson(initialValuesRef.current.structuredDataJson);
         setAuthEnabled(initialValuesRef.current.authEnabled);
         setAuthPassword(initialValuesRef.current.authPassword);
         setCollectionId(initialValuesRef.current.collectionId);
@@ -887,6 +910,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
         setSeoNoindex(initialValuesRef.current.seoNoindex);
         setCustomCodeHead(initialValuesRef.current.customCodeHead);
         setCustomCodeBody(initialValuesRef.current.customCodeBody);
+        setStructuredDataJson(initialValuesRef.current.structuredDataJson);
         setAuthEnabled(initialValuesRef.current.authEnabled);
         setAuthPassword(initialValuesRef.current.authPassword);
         setCollectionId(initialValuesRef.current.collectionId);
@@ -1034,6 +1058,16 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
 
     try {
       const existingSettings = currentPage?.settings as PageSettings | undefined;
+      let structuredData: PageSettings['structured_data'];
+      if (structuredDataJson.trim()) {
+        const validation = validateStructuredData(structuredDataJson);
+        if (!validation.valid) {
+          setError(validation.errors.join(' • '));
+          setIsSaving(false);
+          return;
+        }
+        structuredData = JSON.parse(structuredDataJson);
+      }
 
       const settings: PageSettings = {
         ...existingSettings,
@@ -1051,6 +1085,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
           head: customCodeHead.trim(),
           body: customCodeBody.trim(),
         },
+        structured_data: structuredData ?? null,
         // Explicitly set or clear cms property
         cms: collectionId && slugFieldId ? {
           collection_id: collectionId,
@@ -1123,6 +1158,7 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
         seoNoindex: normalizedSeoNoindex,
         customCodeHead: trimmedCustomCodeHead,
         customCodeBody: trimmedCustomCodeBody,
+        structuredDataJson,
         authEnabled,
         authPassword: trimmedAuthPassword,
         collectionId: savedCollectionId,
@@ -1758,6 +1794,20 @@ const PageSettingsPanel = React.forwardRef<PageSettingsPanelHandle, PageSettings
                         </span>
                       </FieldDescription>
                     </Field>
+
+                      <Field>
+                        <FieldLabel>Structured data (JSON-LD)</FieldLabel>
+                        <FieldDescription>
+                          Configure Organization, Article, Product, FAQ, Breadcrumb, or Event presets, or paste raw JSON-LD. CMS and global placeholders are supported.
+                        </FieldDescription>
+                        <CodeEditor
+                          value={structuredDataJson}
+                          onValueChange={setStructuredDataJson}
+                          placeholder={'[\n  { "preset": "Article", "data": { "headline": "{{Title}}" } }\n]'}
+                          className="min-h-40 w-full"
+                        />
+                        <StructuredDataSearchPreview value={structuredDataJson} />
+                      </Field>
 
                     <Field>
                       <FieldLabel>Header</FieldLabel>

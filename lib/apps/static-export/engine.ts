@@ -26,6 +26,7 @@ import { getPublishedFonts } from '@/lib/repositories/fontRepository'
 import { getSettingByKey } from '@/lib/repositories/settingsRepository'
 import { getTranslationsByLocale } from '@/lib/repositories/translationRepository'
 import { resolveCustomCodePlaceholders } from '@/lib/resolve-cms-variables'
+import { buildStructuredDataScripts } from '@/lib/structured-data'
 import { getSupabaseAdmin } from '@/lib/supabase-server'
 import { getSiteBaseUrl } from '@/lib/url-utils'
 
@@ -156,6 +157,7 @@ export async function exportSite(presetJobId?: string): Promise<ExportJob> {
       fonts,
       globalCustomCodeHead,
       globalCustomCodeBody,
+      globalStructuredData,
       publishedAt,
       globalCanonicalUrl,
       localeResult,
@@ -171,6 +173,7 @@ export async function exportSite(presetJobId?: string): Promise<ExportJob> {
       getPublishedFonts().catch(() => []),
       getSettingByKey('custom_code_head').catch(() => null),
       getSettingByKey('custom_code_body').catch(() => null),
+      getSettingByKey('structured_data').catch(() => null),
       getSettingByKey('published_at').catch(() => null),
       getSettingByKey('global_canonical_url').catch(() => null),
       client
@@ -187,7 +190,13 @@ export async function exportSite(presetJobId?: string): Promise<ExportJob> {
     const locales = (localeResult.data ?? []) as Locale[]
     const codeOptions = { globals: globals.variables }
     const [siteCustomCodeHead, siteCustomCodeBody] = await Promise.all([
-      resolveCustomCodePlaceholders(globalCustomCodeHead || '', null, [], true, codeOptions),
+      resolveCustomCodePlaceholders([
+        globalCustomCodeHead || '',
+        buildStructuredDataScripts(globalStructuredData),
+      ].filter(Boolean).join('\n'), null, [], true, {
+        ...codeOptions,
+        escapeJsonLdValues: true,
+      }),
       resolveCustomCodePlaceholders(globalCustomCodeBody || '', null, [], true, codeOptions),
     ])
 
@@ -312,7 +321,7 @@ export async function exportSite(presetJobId?: string): Promise<ExportJob> {
     }
 
     {
-      const ctx: LocaleContext = { locale: defaultLocale, translations: {}, globals }
+      const ctx: LocaleContext = { locale: defaultLocale, translations: {}, globals, baseUrl: siteBaseUrl }
       for (const page of pages) {
         await renderPage(page, ctx)
       }
@@ -320,7 +329,7 @@ export async function exportSite(presetJobId?: string): Promise<ExportJob> {
 
     for (const locale of additionalLocales) {
       const translationsMap = translationsByLocale.get(locale.id) ?? {}
-      const ctx: LocaleContext = { locale, translations: translationsMap, globals }
+      const ctx: LocaleContext = { locale, translations: translationsMap, globals, baseUrl: siteBaseUrl }
       for (const page of pages) {
         await renderPage(page, ctx)
       }

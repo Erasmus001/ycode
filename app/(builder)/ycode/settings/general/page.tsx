@@ -49,6 +49,8 @@ import CodeEditorFieldVariables from '../../components/CodeEditorFieldVariables'
 import FileManagerDialog from '../../components/FileManagerDialog';
 import { toast } from 'sonner';
 import { ASSET_CATEGORIES } from '@/lib/asset-constants';
+import { validateStructuredData } from '@/lib/structured-data';
+import StructuredDataSearchPreview from '@/components/structured-data-search-preview';
 
 export default function GeneralSettingsPage() {
   const router = useRouter();
@@ -81,6 +83,12 @@ export default function GeneralSettingsPage() {
   const storedCustomCodeBody = getSettingByKey('custom_code_body') as string | null;
   const [customCodeHead, setCustomCodeHead] = useState(storedCustomCodeHead || '');
   const [customCodeBody, setCustomCodeBody] = useState(storedCustomCodeBody || '');
+  const storedStructuredData = getSettingByKey('structured_data');
+  const [structuredDataJson, setStructuredDataJson] = useState(
+    typeof storedStructuredData === 'string'
+      ? storedStructuredData
+      : storedStructuredData ? JSON.stringify(storedStructuredData, null, 2) : ''
+  );
   const [isSavingCustomCode, setIsSavingCustomCode] = useState(false);
   const customCodeHeadRef = useRef<HTMLTextAreaElement | null>(null);
   const customCodeBodyRef = useRef<HTMLTextAreaElement | null>(null);
@@ -204,13 +212,21 @@ export default function GeneralSettingsPage() {
 
   // Save custom code settings
   const saveCustomCodeSettings = useCallback(async () => {
+    if (structuredDataJson.trim()) {
+      const validation = validateStructuredData(structuredDataJson);
+      if (!validation.valid) {
+        toast.error(validation.errors.join(' • '));
+        return;
+      }
+    }
     setIsSavingCustomCode(true);
     await saveSettings({
       custom_code_head: customCodeHead,
       custom_code_body: customCodeBody,
+      structured_data: structuredDataJson.trim() ? JSON.parse(structuredDataJson) : null,
     });
     setIsSavingCustomCode(false);
-  }, [saveSettings, customCodeHead, customCodeBody]);
+  }, [saveSettings, customCodeHead, customCodeBody, structuredDataJson]);
 
   // Save website settings
   const saveWebsiteSettings = useCallback(async () => {
@@ -802,6 +818,23 @@ export default function GeneralSettingsPage() {
                       onValueChange={setCustomCodeHead}
                     />
                   </div>
+                </Field>
+
+                <Field className="col-span-2">
+                  <FieldLabel htmlFor="structured-data">
+                    Structured data (JSON-LD)
+                  </FieldLabel>
+                  <FieldDescription>
+                    Enter a preset configuration or JSON-LD object/array. Placeholders such as {'{{Globals.Name}}'} are resolved for every page.
+                  </FieldDescription>
+                  <Textarea
+                    id="structured-data"
+                    value={structuredDataJson}
+                    onChange={(event) => setStructuredDataJson(event.target.value)}
+                    placeholder={'[\n  {\n    "preset": "Organization",\n    "data": { "name": "{{Globals.Name}}" }\n  }\n]'}
+                    className="min-h-40 font-mono text-xs"
+                  />
+                  <StructuredDataSearchPreview value={structuredDataJson} />
                 </Field>
 
                 <Field className="col-span-2">
